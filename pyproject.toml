@@ -3,11 +3,9 @@ name = "AoC-2026"
 version = "0.1.0"
 description = "Advent of Code 2026"
 readme = "README.md"
-authors = [
-    { name = "mrhiemstra", email = "mrhiemstra1@gmail.com" }
-]
 requires-python = ">=3.14"
 dependencies = [
+    "numpy>=2.5.5",
     "pre-commit>=4.7.0",
     "ruff>=0.17.6",
 ]
