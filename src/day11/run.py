@@ -1,63 +1,134 @@
-import numpy as np
-import numpy.typing as npt
 
-def evaluate_conditions(instruction: str, acc: npt.NDArray[np.int64]) -> list[bool]:
-    return [evaluate_condition(instruction, value) for value in acc]
+def parse_condition(instruction: str) -> tuple[str, int] | None:
+    if ' if ' not in instruction:
+        return None
 
-def evaluate_condition(instruction: str, acc: int) -> bool:
-    if 'if' not in instruction:
-        return True
-    
-    instruction, condition = instruction.split(' if ')
-    condition_val = int(condition.split(' ')[-1])
+    _, condition = instruction.split(' if ')
+    _, operator, value = condition.split()
 
-    if '>' in condition and not acc > condition_val:
-        return False
-    elif '<' in condition and not acc < condition_val:
-        return False
-    else:
-        return True
+    return operator, int(value)
 
 
-def implement_instruction(instruction: str, acc: npt.NDArray[np.int64], reverse_direction: bool = False) -> npt.NDArray[np.int64]:
-    expression = instruction.split(' = ')[-1]
+def implement_instruction(
+    instruction: str,
+    acc: list[tuple[int, int]],
+    reverse_direction: bool = False
+) -> list[tuple[int, int]]:
+
+    expression = instruction.split(' = ')[-1].split(' if ')[0]
+
+    result: list[tuple[int,int]] = []
+
     if expression.startswith('acc'):
         val = int(expression.split(' ')[2])
-        acc = acc + val if not reverse_direction else acc - val
+
+        for lo, hi in acc:
+            if reverse_direction:
+                result.append((lo - val, hi - val))
+            else:
+                result.append((lo + val, hi + val))
+
     else:
-        val = int(expression.split(' - ')[-2])
-        acc = val - acc
+        val = int(expression.split(' - ')[0])
+        
+        for lo, hi in acc:
+            result.append((val - hi, val - lo))
+
+    return result
+
+
+def intersect_condition(intervals: list[tuple[int, int]], condition: tuple[str, int] | None, satisfied: bool=True) -> list[tuple[int, int]]:
+    if condition is None:
+        return intervals
+
+    operator, value = condition
+    result: list[tuple[int,int]] = []
+
+    if operator == '<':
+        boundary = (
+            (float('-inf'), value - 1)
+            if satisfied else
+            (value, float('inf'))
+        )
+    else:
+        boundary = (
+            (value + 1, float('inf'))
+            if satisfied else
+            (float('-inf'), value)
+        )
+
+    for lo, hi in intervals:
+        new_lo = int(max(lo, boundary[0]))
+        new_hi = int(min(hi, boundary[1]))
+
+        if new_lo <= new_hi:
+            result.append((new_lo, new_hi))
+
+    return result
+
+def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not intervals:
+        return []
+
+    intervals.sort()
+    merged = [intervals[0]]
+
+    for lo, hi in intervals[1:]:
+        prev_lo, prev_hi = merged[-1]
+
+        if lo <= prev_hi + 1:
+            merged[-1] = (prev_lo, max(prev_hi, hi))
+        else:
+            merged.append((lo, hi))
+
+    return merged
+
+
+def part_a(input: list[str]) -> int:
+    acc = 2026
+
+    for instruction in input:
+        condition = parse_condition(instruction)
+
+        if condition is not None:
+            operator, value = condition
+
+            if operator == '<' and not acc < value:
+                continue
+            if operator == '>' and not acc > value:
+                continue
+
+        acc = implement_instruction(
+            instruction, [(acc, acc)]
+        )[0][0]
 
     return acc
 
-def part_a(input: list[str]) -> int:
-    acc = np.array([2026])
-    for instruction in input:
-        acc = implement_instruction(instruction, acc) if evaluate_condition(instruction, acc[0]) else acc
-    
-    return acc[0]
-
 
 def part_b(input: list[str]) -> int:
-    # replace by checking on intervals.
-    acc = np.array([2026])
+    acc = [(2026, 2026)]
 
     for i_idx, instruction in enumerate(reversed(input)):
-        print(f'At: {len(input) - i_idx}, len acc: {len(acc)}')
+        condition = parse_condition(instruction)
 
         acc_eval = implement_instruction(
             instruction, acc, reverse_direction=True
         )
-    
-        conditions = evaluate_conditions(instruction, acc_eval)
-        if 'if' in instruction:
-            executed = acc_eval[conditions]
-            skipped = acc[~np.array(evaluate_conditions(instruction, acc))]
-            acc = np.unique(np.concatenate((executed, skipped)))
-        else:
-            acc = acc_eval
-            
-    return len(acc)
+
+        executed = intersect_condition(
+            acc_eval, condition, satisfied=True
+        )
+
+        skipped = (
+            intersect_condition(acc, condition, satisfied=False)
+            if condition is not None
+            else []
+        )
+
+        acc = merge_intervals(executed + skipped)
+        print(f'At: {len(input) - i_idx}, len intervals: {len(acc)}')
+
+    return sum(hi - lo + 1 for lo, hi in acc)
 
 
 if __name__ == "__main__":
